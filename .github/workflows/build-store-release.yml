@@ -132,21 +132,28 @@ jobs:
           timeout 60 godot --headless --script verify.gd | tee "$RUNNER_TEMP/verify-release.log"
           test "$(grep -cE '^[0-9]+ \|' "$RUNNER_TEMP/verify-release.log")" = 48
           mkdir -p "$RUNNER_TEMP/store"
-          apk="$RUNNER_TEMP/store/Bloomvito-0.6.0-release.apk"
+          apk="$RUNNER_TEMP/store/Bloomvito-0.6.1-release.apk"
           godot --headless --export-release Android "$apk"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/store/signature.txt"
           grep -Fix "Signer #1 certificate SHA-256 digest: 7be45a6905adf630fd70b60a30a889147c45bdaac61a711e9442ed8cc86bca0f" "$RUNNER_TEMP/store/signature.txt"
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/store/badging.txt"
-          grep -F "package: name='com.mhmmad.bloomvito' versionCode='7' versionName='0.6.0'" "$RUNNER_TEMP/store/badging.txt"
+          grep -F "package: name='com.mhmmad.bloomvito' versionCode='8' versionName='0.6.1'" "$RUNNER_TEMP/store/badging.txt"
           grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/store/badging.txt"
           grep -F "android.permission.INTERNET" "$RUNNER_TEMP/store/badging.txt"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
           grep -F "org.godotengine.plugin.v2.BloomvitoAds" "$RUNNER_TEMP/manifest.txt"
           python3 - "$apk" <<'PY'
-          import zipfile, sys, re
+          import zipfile, sys, re, os
+          size=os.path.getsize(sys.argv[1])
+          print("Actual APK size:",size,"bytes")
+          assert size <= 75_000_000, "APK exceeds 75 MB size budget"
           with zipfile.ZipFile(sys.argv[1]) as z:
+              for abi in ("arm64-v8a","x86_64"):
+                  lib=z.getinfo(f"lib/{abi}/libgodot_android.so")
+                  assert lib.compress_type==zipfile.ZIP_DEFLATED, f"{abi} native library not compressed"
+                  print(abi, lib.file_size, "->", lib.compress_size)
               dex=b"".join(z.read(n) for n in z.namelist() if re.fullmatch(r"classes\d*\.dex",n))
               for marker in (b"d0f85c8njj", b"d8mxuxcew0", b"Lcom/godot/game/BloomvitoAds;", b"Lcom/huawei/hms/ads/banner/BannerView;"):
                   assert marker in dex, marker
@@ -158,10 +165,10 @@ jobs:
             unzip -l "$apk" "lib/$abi/libgodot_android.so" | grep libgodot_android.so
           done
           cd "$RUNNER_TEMP/store"
-          sha256sum Bloomvito-0.6.0-release.apk > SHA256SUMS.txt
+          sha256sum Bloomvito-0.6.1-release.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Bloomvito-0.6.0-release
+          name: Bloomvito-0.6.1-release
           path: ${{ runner.temp }}/store/
           if-no-files-found: error
           retention-days: 30
@@ -172,9 +179,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag=v0.6.0
+          tag=v0.6.1
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release already exists; refusing to overwrite."; exit 1
           fi
           cd "$RUNNER_TEMP/store"
-          gh release create "$tag" Bloomvito-0.6.0-release.apk SHA256SUMS.txt signature.txt --target "$GITHUB_SHA" --title "Bloomvito 0.6.0" --notes "Signed Android release for initial store submission. Huawei Petal Ads integrated: gameplay bottom banner and capped interstitial at completed levels. All 48 reference solutions verified by CI. Test real-device ad layout, consent compliance, and ad serving before store submission."
+          gh release create "$tag" Bloomvito-0.6.1-release.apk SHA256SUMS.txt signature.txt --target "$GITHUB_SHA" --title "Bloomvito 0.6.1" --notes "Size-optimized signed Android update, retains both supported ABIs and original signing certificate. Huawei Petal Ads integrated: gameplay bottom banner and capped interstitial at completed levels. All 48 reference solutions verified by CI. Test real-device ad layout, consent compliance, and ad serving before store submission."
