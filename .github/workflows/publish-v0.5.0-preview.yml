@@ -1,0 +1,39 @@
+name: Publish verified v0.5.0 preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v0.5.0-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: bloomvito-v0.5.0-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download and publish successful build
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=49729786905
+          tag=v0.5.0-debug
+          test "$(gh run view "$run" --json conclusion --jq .conclusion)" = success
+          mkdir -p "$RUNNER_TEMP/preview"
+          gh run download "$run" --name Bloomvito-0.5.0-debug --dir "$RUNNER_TEMP/preview"
+          cd "$RUNNER_TEMP/preview"
+          test -s Bloomvito-0.5.0-debug.apk
+          unzip -tq Bloomvito-0.5.0-debug.apk
+          sha256sum Bloomvito-0.5.0-debug.apk > SHA256SUMS.txt
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Preview already exists; refusing to overwrite it."
+            exit 0
+          fi
+          gh release create "$tag" Bloomvito-0.5.0-debug.apk SHA256SUMS.txt --target b8e2df14950ddebd31800a83fb9691f53a551551 --prerelease --title "Bloomvito 0.5.0 – Debug preview" --notes "Verified GitHub Actions build 49729786905. Debug-signed for testing only; not a store-ready release. No Huawei Ads integration."
