@@ -1,0 +1,86 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bloomvito-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+      - name: Install verified Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/bin"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for file in Godot_v4.7.2-stable_linux.x86_64.zip Godot_v4.7.2-stable_export_templates.tpz; do
+            curl -fsSL --retry 3 "$base/$file" -o "$file"
+            grep -F "$file" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+          install -m755 Godot_v4.7.2-stable_linux.x86_64 "$HOME/.local/bin/godot"
+          unzip -q Godot_v4.7.2-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp templates/android_{debug,release}.apk "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --version
+      - name: Configure debug signing and Android export
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          key="$HOME/.android/debug.keystore"
+          if [[ ! -f "$key" ]]; then
+            keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          godot --headless --editor --quit
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path.home() / ".config/godot/editor_settings-4.7.tres"
+          if not p.exists():
+              p.write_text('[gd_resource type="EditorSettings" format=3]\n\n[resource]\n')
+          s = p.read_text()
+          settings = {
+              "export/android/android_sdk_path": os.environ["ANDROID_HOME"],
+              "export/android/java_sdk_path": os.environ["JAVA_HOME"],
+              "export/android/debug_keystore": str(pathlib.Path.home()/".android/debug.keystore"),
+              "export/android/debug_keystore_user": "androiddebugkey",
+              "export/android/debug_keystore_pass": "android",
+          }
+          import json
+          for k,v in settings.items():
+              s = re.sub(r"(?m)^"+re.escape(k)+r"\s*=.*\n", "", s)
+              s += "\n"+k+" = "+json.dumps(v)+"\n"
+          p.write_text(s)
+          PY
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$key" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+      - name: Run original verification and build
+        run: |
+          mkdir -p "$RUNNER_TEMP/output"
+          bash build.sh "$RUNNER_TEMP/output/Bloomvito-0.5.0-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bloomvito-0.5.0-debug
+          path: ${{ runner.temp }}/output/Bloomvito-0.5.0-debug.apk
+          if-no-files-found: error
+          retention-days: 30
