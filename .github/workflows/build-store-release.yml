@@ -1,5 +1,9 @@
 name: Build signed Huawei AppGallery APK
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-store-release.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -130,7 +134,7 @@ jobs:
           godot --headless --export-release Android "$apk"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/store/signature.txt"
-          grep -Fi "7be45a6905adf630fd70b60a30a889147c45bdaac61a711e9442ed8cc86bca0f" "$RUNNER_TEMP/store/signature.txt"
+          grep -Fix "Signer #1 certificate SHA-256 digest: 7be45a6905adf630fd70b60a30a889147c45bdaac61a711e9442ed8cc86bca0f" "$RUNNER_TEMP/store/signature.txt"
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/store/badging.txt"
           grep -F "package: name='com.mhmmad.bloomvito' versionCode='6' versionName='0.5.0'" "$RUNNER_TEMP/store/badging.txt"
