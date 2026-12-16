@@ -1,0 +1,53 @@
+name: Import original Godot project
+on:
+  push:
+    paths:
+      - 'Project-0.5.0.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bloomvito-source-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and extract source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, stat
+          archive = pathlib.Path("Project-0.5.0.zip")
+          if not archive.is_file():
+              raise SystemExit("Upload Project-0.5.0.zip to the root first.")
+          with zipfile.ZipFile(archive) as z:
+              if z.testzip() is not None:
+                  raise SystemExit("Corrupt ZIP")
+              entries = []
+              for i in z.infolist():
+                  p = pathlib.PurePosixPath(i.filename)
+                  if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "Bloomvito" or stat.S_ISLNK(i.external_attr >> 16):
+                      raise SystemExit("Unsafe archive path: " + i.filename)
+                  if i.is_dir():
+                      continue
+                  rel = pathlib.Path(*p.parts[1:])
+                  if not rel.parts or rel.parts[0] in {".git", ".github"}:
+                      raise SystemExit("Unexpected archive path")
+                  entries.append((i, rel))
+              if not any(str(p) == "project.godot" for _, p in entries):
+                  raise SystemExit("Missing project.godot")
+              for i, p in entries:
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  p.write_bytes(z.read(i))
+          PY
+      - name: Commit original files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm Project-0.5.0.zip
+          git add -A
+          git diff --cached --quiet || git commit -m "Import original Bloomvito Godot project v0.5.0"
+          git push origin HEAD
