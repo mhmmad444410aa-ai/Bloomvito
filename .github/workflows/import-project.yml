@@ -2,7 +2,8 @@ name: Import original Godot project
 on:
   push:
     paths:
-      - 'Project-0.5.0.zip'
+      - 'Project-0.5.0*.zip'
+      - '.github/workflows/import-project.yml'
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,10 +19,14 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import zipfile, pathlib, stat
-          archive = pathlib.Path("Project-0.5.0.zip")
-          if not archive.is_file():
-              raise SystemExit("Upload Project-0.5.0.zip to the root first.")
+          import zipfile, pathlib, stat, hashlib
+          candidates = sorted(pathlib.Path(".").glob("Project-0.5.0*.zip"))
+          if len(candidates) != 1:
+              raise SystemExit("Expected exactly one original project archive.")
+          archive = candidates[0]
+          expected = "e9d3302b2d4c54fd5aaedf690271236c2f2ce3e93fb4186a24e783e1c9c8fed1"
+          if hashlib.sha256(archive.read_bytes()).hexdigest() != expected:
+              raise SystemExit("Archive SHA-256 mismatch")
           with zipfile.ZipFile(archive) as z:
               if z.testzip() is not None:
                   raise SystemExit("Corrupt ZIP")
@@ -47,7 +52,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rm Project-0.5.0.zip
+          git rm -- "Project-0.5.0"*.zip
           git add -A
           git diff --cached --quiet || git commit -m "Import original Bloomvito Godot project v0.5.0"
           git push origin HEAD
