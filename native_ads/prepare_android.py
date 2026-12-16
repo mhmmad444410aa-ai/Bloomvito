@@ -25,6 +25,8 @@ marker='<meta-data android:name="org.godotengine.plugin.v2.BloomvitoAds" android
 assert "<application" in s
 s,n=re.subn(r"(<application\b[^>]*>)",lambda m:m.group(1)+"\n        "+marker,s,count=1,flags=re.S)
 assert n==1
+# Let AGP set extractNativeLibs consistently with compressed JNI packaging.
+s=re.sub(r'\s+android:extractNativeLibs="[^"]*"', '', s)
 manifest.write_text(s)
 repo="maven { url = uri('https://developer.huawei.com/repo/') }"
 for name in ("settings.gradle","build.gradle","config.gradle"):
@@ -36,6 +38,8 @@ for name in ("settings.gradle","build.gradle","config.gradle"):
 gradle=build/"build.gradle"
 s=gradle.read_text()
 s+="\n// Bloomvito Petal Ads runtime dependency\ndependencies { implementation 'com.huawei.hms:ads-prime:3.4.92.300' }\n"
+# Keep both ABIs; compress native libraries instead of storing them raw.
+s+="\nandroid { packagingOptions { jniLibs { useLegacyPackaging = true } } }\n"
 gradle.write_text(s)
 # Preserve JNI and SDK callbacks if the export template enables shrinking.
 rules=build/"proguard-rules.pro"
