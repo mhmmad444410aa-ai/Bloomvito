@@ -104,7 +104,11 @@ func apply_safe_area(pixels:Vector2,safe:Rect2,cutouts:Array):
 		var depth=hole.end.min(pixels-hole.position)
 		if depth.x<depth.y:inset.x=maxf(inset.x,depth.x)
 		else:inset.y=maxf(inset.y,depth.y)
-	inset=inset.min(pixels*.24)*size/pixels
+	# Reserve a real bottom ad band plus separation from all controls.
+	if screen=="play" and Engine.has_singleton("BloomvitoAds"):
+		var ads=Engine.get_singleton("BloomvitoAds")
+		inset.y=maxf(inset.y, float(ads.bannerReservePx()))
+	inset=inset.min(pixels*.30)*size/pixels
 	var margin=Vector2(30,16)*minf(size.x/1280.,size.y/720.)
 	safe_room=size-2*(inset+margin)
 	var factor=minf(1.0,minf(safe_room.x/1280,safe_room.y/720))
@@ -227,6 +231,9 @@ func tone(freq,secs=.13):
 func word(i):return Words.TABLE[i].split("|")[prefs[0]]
 func wipe(name):
 	if name!=screen:
+		if Engine.has_singleton("BloomvitoAds"):
+			Engine.get_singleton("BloomvitoAds").setPlaying(name=="play")
+			resize.call_deferred()
 		ui.modulate.a=.32
 		ui.create_tween().tween_property(ui,"modulate:a",1.0,.16)
 	guide.hide()
@@ -545,6 +552,8 @@ func result():
 	button(word(16),646,536,280,home)
 	celebrate(score)
 	tone(1250,.55)
+	if Engine.has_singleton("BloomvitoAds"):
+		Engine.get_singleton("BloomvitoAds").levelCompleted()
 
 func shot(name):
 	await get_tree().create_timer(.25).timeout
