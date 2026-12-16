@@ -12,17 +12,23 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - name: Install Android SDK components
+        shell: bash
         run: |
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          set -euo pipefail
+          command -v sdkmanager
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
       - name: Install verified Godot 4.7.2
         shell: bash
         run: |
