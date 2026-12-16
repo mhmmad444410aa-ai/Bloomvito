@@ -1,0 +1,12 @@
+# Bloomvito • notices
+
+* Godot Engine 4.7.2 stable, Godot Engine contributors, Juan Linietsky and Ariel Manzur. Unmodified official engine/template. MIT. GODOT-LICENSE.txt and GODOT-COPYRIGHT.txt include engine and bundled dependency notices. https://github.com/godotengine/godot/releases/tag/4.7.2-stable
+* DejaVu Sans Bold, Bitstream, Inc. and DejaVu contributors, Debian fonts-dejavu-core. Unmodified DejaVuSans-Bold.ttf renamed on disk to font.ttf, imported by Godot. Bitstream Vera grant with public domain DejaVu changes. See FONT-LICENSE.md for conditions including the restriction on selling the font by itself. https://dejavu-fonts.github.io/
+* All meshes, materials, puzzles, UI, vector icon and sound synthesis were created for this project. No music, ad libraries or other game plug-ins. Build tools are external prerequisites, not redistributed. Google Android SDK/build tools are governed by the Android SDK terms. OpenJDK is used only at build time.
+* Asset survey, no files incorporated. Kenney Nature Kit https://kenney.nl/assets/nature-kit returned HTTP 403, so its contents and license could not be verified. Poly Haven https://polyhaven.com/a/rock_01 and Quaternius https://quaternius.com/packs/ultimatenature.html pages displayed CC0. No archive-level review or redistribution of these packs. Procedural trees, terrain, rocks and custom channels keep dimensions, palette and ports consistent.
+
+* Revision 0.2.0 adds lake.png, a generated background illustration created for this project with OpenAI image generation. The runtime board, pieces, vegetation and water remain procedural 3D meshes.
+
+* Revision 0.3.0 uses panorama.png, an original landscape illustration generated with OpenAI image generation for this project. It replaces lake.png. The procedural meshes, button shader, icons and fireflies are included in the source.
+
+* Revision 0.5.0 adds original artwork made for this project with OpenAI image generation. The gold logo is wordmark.png, the square lotus and droplet launcher illustration is lotus.png and the transparent adaptive layer source is audit/art/foreground.png. The export script audit/launcher.gd fits that layer inside the Android safe circle and writes lotus_foreground.png. The gradient background in lotus_sky.svg, monochrome mark in icon.svg, procedural foliage and in-game flower shop drawings were authored in code. These illustrations are assets. Gameplay screenshots are direct Godot frame captures.

@@ -1,13 +1,89 @@
 # Bloomvito: Water Puzzle 3D
 
-Godot Android game — version 0.5.0.
+نسخة تطوير 0.5.0، شاشة أفقية غامرة، Godot 4.7.2 stable الرسمي ed1daf0bf، GDScript وCompatibility. كل ملفات التشغيل محلية. افتح project.godot واضغط F5، أو شغّل الأوامر التالية من مجلد المشروع.
 
-## Source import pending
+```bash
+godot --headless --editor --quit
+godot --headless --script verify.gd
+godot
+```
 
-Upload the original `Project-0.5.0.zip` to the repository root on `main`. The **Import original Godot project** workflow validates the archive, extracts the original project files into the root, commits them (including the original README), and removes the ZIP from the current tree. The ZIP remains in Git history.
+## الجديد في 0.5.0
 
-- [Upload source archive](https://github.com/mhmmad444410aa-ai/Bloomvito/upload/main)
-- [Check import workflow](https://github.com/mhmmad444410aa-ai/Bloomvito/actions)
-- [Create APK release](https://github.com/mhmmad444410aa-ai/Bloomvito/releases/new)
+- 48 مرحلة في ست حدائق. في المراحل التي فيها منعطفات ذهبية ستحتاج إلى تغيير الاتجاه بعد سقي مجموعة من الزهور. راجع SOLUTIONS.md إذا احتجت حلًا كاملًا. تبدأ الحلول بنقرتين وتصل إلى 54 نقرة عند الري اليدوي.
+- لا تظهر لوحة إحصاءات أو مربع تعليمات فوق اللعبة. الأرقام فوق النبع والخزانات والنباتات تبين الماء والحاجة المتبقية. افتح زر الإيقاف لمعرفة المرحلة والحركات وشروط النجوم.
+- زر «تلميح» يقترح إجراءً واحدًا ويحدد القطعة أو زر التراجع. لكل مرحلة تلميحان فقط حتى بعد إعادة المحاولة أو الخروج. إعادة لمس التلميح الظاهر تعيد إبرازه مجانًا. بعد إجراء حركة يمكنك طلب التلميح التالي إن بقي رصيد. لا يوجد بيع للتلميحات.
+- تحصل على ورقة لكل نجمة جديدة. إذا حسّنت نتيجتك من نجمة إلى ثلاث تكسب ورقتين. اختر من ستة ألوان للزهور في المتجر. الشراء يفعّل اللون فورًا وتبديل الألوان المملوكة مجاني. يُحتفَظ بالنجوم والألوان المفتوحة في الحفظ القديم.
+- اضغط «اسقِ» مرة لريّ وحدة، أو اضغط مطوّلًا لتتابع الري الآمن حتى يتوقف المسار أو ترفع إصبعك. لا يمكن التراجع عن تلميح، ويمكن التراجع عن كل قطرة على حدة.
 
-The APK should be uploaded separately as a release asset. No APK has been uploaded or verified for production signing by this setup.
+## اللعب
+
+ابدأ بزر اللعب أو اختر مرحلة مفتوحة. المس القناة لتدويرها ربع دورة. الفتحة المقابلة مطلوبة في القطعتين. الصمام الأحمر مغلق والأخضر مفتوح، والصمام بعلامة × مصرف ينبغي إغلاقه. اضغط «اسقِ» أو المس النبع السماوي لإرسال وحدة من المنبع. الرقم لدى النبات هو ما بقي له. عند التفرع تختار القطرة أقرب نبات متصل يحتاج الماء، أو مصرفًا مفتوحًا إذا سبق النبات. ترتيب التعادل أعلى، يمين، أسفل، يسار. إذا لم يوجد هدف مباشر يُملأ أقرب خزان فارغ من جهة النقطة الفاتحة. سعته وحدة، والمس الخزان الممتلئ لإطلاقها. تستطيع عزل الفروع بالصمامات أو تغيير الاتجاه قبل الإطلاق.
+
+لا تُخصم وحدة إذا انسد المسار. إهدار وحدة يمنع الفوز، ويمكن التراجع عنه. التراجع يستعيد حالة الشبكة والماء والحركات قبل آخر إجراء ناجح. إعادة المحاولة تبدأ من الصفر. عند اكتمال كل الأزهار تحصل على نجمة، ونجمتين ضمن الحد الأوسط، وثلاث ضمن الحد الأصغر الظاهر في شاشة الإيقاف. تحسب دورات القنوات وتبديلات الصمامات، والري مجاني من حيث الحركات. الحدود مشتقة من حل مرجعي وقد توجد حلول أقصر. يُحفظ أفضل تقييم فقط. تغيير ألوان البتلات من المتجر بعملة اللعب فقط. لا توجد مدفوعات حقيقية.
+
+الزر الأول بالإعدادات يبدّل اللغة بالتتابع. وضع توفير الطاقة يعطّل الظلال واليراعات ويحد الإطارات عند 30 بدل 60. الإيقاف أثناء التدفق يتيح الاستئناف، وبعد انتهاء الحركة تتاح العودة للقائمة. تُخزن النجوم والمقتنيات وأعداد التلميحات والإعدادات في user://garden.cfg، ويُستنتج الفتح والرصيد من النجوم والمشتريات. لا يُحفظ موضع القطع في مرحلة غير منجزة عند إنهاء العملية.
+
+## البناء على Linux
+
+1. ثبّت Godot القياسي غير Mono وقوالب Android من [الإصدار الرسمي](https://github.com/godotengine/godot/releases/tag/4.7.2-stable). تحقق من SHA512-SUMS.txt. استعمل مدير قوالب التصدير أو ضع android_debug.apk وandroid_release.apk في ~/.local/share/godot/export_templates/4.7.2.stable/. المحرك هنا كان مثبتًا مسبقًا. طابقت بصمة أرشيف القوالب القائمة الرسمية.
+2. استُخدم OpenJDK 21.0.13 وAndroid SDK Build Tools 35.0.0 وPlatform Tools 37.0.3 من Google. اضبط ANDROID_HOME ومساري Java SDK وAndroid SDK في Editor Settings → Export → Android. دليل Godot يوصي بـ JDK 17، والنسخة المجرّبة هنا 21. القالب المسبق يستهدف 36 بحد أدنى 24، دون Gradle. تظهر ملاحظة استخدام أدوات 35 للتوقيع، والهدف الفعلي في البيان 36.
+3. استخدم مفتاح debug المحلي الذي ينشئه المحرر أو أنشئ مفتاح Android Debug خارج المشروع بالاسم المستعار androiddebugkey وكلمة مرور Android التجريبية القياسية. اضبط مساره في إعدادات المحرر. لا يتضمن التسليم أي مفتاح. شغّل التالي من داخل المجلد بعد وضع godot في PATH.
+
+```bash
+./build.sh
+"$ANDROID_HOME/platform-tools/adb" install -r ../Bloomvito-0.5.0-debug.apk
+```
+
+الأمر الثاني يتطلب جهازًا متصلًا. مع اختلاف مفتاح التجربة عن نسخة مثبتة قد يفشل التحديث. الملف المرفق ليس للنشر. التكرار يعيد خطوات البناء ولا يضمن تطابق البايتات مع اختلاف التوقيع والطوابع الزمنية. لم توجد تهيئة Git أو مستودع GitHub في مساحة العمل.
+
+## التحقق
+
+- network.gd يعرّف الشبكة والأهداف والحلول. يزور البحث بالعرض كل خلية مرة في كل مرور، ولا ينفذ الخصم إلا بعد إيجاد مسار. garden.gd يرسم المسار نفسه ويحرك القطرة والنمو. main.gd يدير الواجهة والحفظ. words.gd للنصوص.
+- SOLUTIONS.md يسجل النقرات لكل المراحل. verify.gd يعيد الحلول ويتحقق من الأهداف والمخزون والحلقات والمصارف والصمامات.
+- لتكرار فحص الواجهة على Linux مع شاشة رسومية شغّل godot --audio-driver Dummy -- --check. تُكتب اللقطات في /tmp وتُستخدم بيانات مستقلة check.cfg. جرّب godot --headless -- --persist مرتين لاختبار حفظ مستقل في restart.cfg.
+- لفحص التدرج والشراء والتلميحات واكتمال اللعبة شغّل الاختبارات التالية. يتطلب آخر أمرين شاشة رسومية. للحصول على تشغيل أول نظيف اختر مجلد HOME مؤقتًا مختلفًا لكل لغة. لا تغير الاختبارات ملف حفظ اللعب.
+
+```bash
+godot --headless --fixed-fps 60 -s audit/campaign.gd
+godot --headless -s audit/hints.gd -- --stress
+godot --headless -s audit/shop_test.gd
+./audit/check_static.sh
+HOME="$(mktemp -d)" LANG=ar_JO.UTF-8 godot --language ar --resolution 1280x576 --position 0,0 --audio-driver Dummy -s audit/layout.gd
+HOME="$(mktemp -d)" LANG=en_US.UTF-8 godot --language en --resolution 1280x576 --position 0,0 --audio-driver Dummy -s audit/layout.gd
+```
+
+- يستخدم check_static.sh مترجم C++17. لا يتطلب التطبيق مترجمًا خارجيًا. الملف audit/launcher.gd يعيد تحجيم طبقة الأيقونة التكيفية الأصلية داخل الدائرة الآمنة. لتدقيق الأيقونة بعد التصدير استعمل Python 3 وPillow مع ضبط ANDROID_HOME.
+
+```bash
+python3 audit/icons.py ../Bloomvito-0.5.0-debug.apk "$HOME/.local/share/godot/export_templates/4.7.2.stable/android_debug.apk"
+```
+
+- راجع REPORT.md لحدود القياس وحالة النشر، وTHIRD_PARTY_NOTICES.md للمصادر.
+
+## مراجع البناء
+
+- https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html
+- https://docs.godotengine.org/en/stable/classes/class_camera3d.html
+- https://developer.android.com/google/play/requirements/target-sdk
+- https://dl.google.com/android/repository/build-tools_r35_linux.zip
+- https://dl.google.com/android/repository/platform-tools-latest-linux.zip (رابط متغير، تحقق من النسخة والبصمة أدناه)
+
+```
+bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88  build-tools_r35_linux.zip
+214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1  platform-tools 37.0.3 Linux
+```
+
+## العرض الأفقي ولقطات 4K
+
+التشغيل على أندرويد أفقي وغامر. مساحة 1280×720 هي مرجع لترتيب الواجهة، والنافذة المكتبية الافتراضية 960×540. يحدد سطح العرض الذي يمنحه النظام الدقة الفعلية. تُرسم المجسمات بنسبة 1:1 مع نافذة المحرك، ويُقص طرفا الرسم الخلفي عند الحاجة للحفاظ على نسبته. لا تتطلب اللعبة شاشة 4K ولا تحاول فرض 3840×2160 على هاتف أصغر. الرسم الخلفي panorama.png أبعاده الأصلية 1672×941. المجسمات وتظليل الأزرار وأيقوناتها والعناصر المتحركة تُرسم في وقت التشغيل.
+
+لتشغيل النسخة المكتبية بملء الشاشة استخدم godot --fullscreen، أو شغّل الاختبارات التالية من المجلد على شاشة رسومية مناسبة.
+
+```bash
+godot --resolution 3840x2160 --position 0,0 --audio-driver Dummy -s ultra.gd
+godot --audio-driver Dummy -- --check
+godot --resolution 960x540 --audio-driver Dummy -s bench.gd
+```
+
+الاختبار الأول يتحقق من حجم الإطار ومقياس الرسم ويحفظ لقطات PNG في ../Bloomvito-0.5.0/screenshots. يفتح المرحلة 48 بترتيبها المرجعي لأغراض الفحص دون تغيير تقدم اللاعب. الاختبار الثاني يختبر ضغط الأزرار وبعض حالات اللعبة ويستعمل ملف حفظ معزولًا. الأخير يقيس زمن 60 إطارًا في المرحلة 24 في وضعي الجودة بعد ستة إطارات تمهيدية. تستخدم هذه الاختبارات نسخة سطح المكتب من Godot.
