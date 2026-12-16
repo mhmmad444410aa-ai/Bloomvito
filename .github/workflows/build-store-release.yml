@@ -1,0 +1,164 @@
+name: Build signed Huawei AppGallery APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bloomvito-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check signing configuration
+        env:
+          SIGNING_JSON: ${{ secrets.BLOOMVITO_RELEASE_SIGNING }}
+        run: |
+          if [[ -z "$SIGNING_JSON" ]]; then
+            echo "::error::Add BLOOMVITO_RELEASE_SIGNING in repository Actions secrets."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components directly
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -w "$sdk" ]]; then
+            sdk="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$sdk"
+          fi
+          manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "$manager" ]]; then
+            curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/cmdline-tools.zip"
+            unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/android-tools"
+            mkdir -p "$sdk/cmdline-tools"
+            mv "$RUNNER_TEMP/android-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "$(dirname "$manager")" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$manager" --sdk_root="$sdk" --version
+          # Capture sdkmanager's status rather than the expected SIGPIPE from yes.
+          set +o pipefail
+          yes | "$manager" --sdk_root="$sdk" --licenses > "$RUNNER_TEMP/android-licenses.log"
+          set -o pipefail
+          "$manager" --sdk_root="$sdk" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          test -x "$sdk/build-tools/35.0.0/apksigner"
+          test -x "$sdk/build-tools/35.0.0/zipalign"
+      - name: Install verified Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/bin"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          for file in Godot_v4.7.2-stable_linux.x86_64.zip Godot_v4.7.2-stable_export_templates.tpz; do
+            curl -fsSL --retry 3 "$base/$file" -o "$file"
+            grep -F "$file" SHA512-SUMS.txt | sha512sum -c -
+          done
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+          install -m755 Godot_v4.7.2-stable_linux.x86_64 "$HOME/.local/bin/godot"
+          unzip -q Godot_v4.7.2-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          cp templates/android_{debug,release}.apk "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --version
+      - name: Configure Android SDK and Java paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
+          godot --headless --editor --quit
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path.home() / ".config/godot/editor_settings-4.7.tres"
+          if not p.exists():
+              p.write_text('[gd_resource type="EditorSettings" format=3]\n\n[resource]\n')
+          s = p.read_text()
+          settings = {
+              "export/android/android_sdk_path": os.environ["ANDROID_HOME"],
+              "export/android/java_sdk_path": os.environ["JAVA_HOME"],
+          }
+          import json
+          for k,v in settings.items():
+              s = re.sub(r"(?m)^"+re.escape(k)+r"\s*=.*\n", "", s)
+              s += "\n"+k+" = "+json.dumps(v)+"\n"
+          p.write_text(s)
+          PY
+      - name: Verify and export signed non-debug APK
+        shell: bash
+        env:
+          SIGNING_JSON: ${{ secrets.BLOOMVITO_RELEASE_SIGNING }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/bloomvito-release.p12"
+          pwfile="$RUNNER_TEMP/bloomvito-release-password"
+          trap 'rm -f "$key" "$pwfile"' EXIT
+          python3 - <<'PY'
+          import os, json, base64, pathlib
+          data=json.loads(os.environ["SIGNING_JSON"])
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          (root/"bloomvito-release.p12").write_bytes(base64.b64decode(data["keystore"],validate=True))
+          (root/"bloomvito-release-password").write_text(data["password"])
+          PY
+          unset SIGNING_JSON
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$key"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=bloomvito
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(cat "$pwfile")"
+          echo "::add-mask::$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
+          rm -f "$pwfile"
+          cert="$(keytool -exportcert -keystore "$key" -alias bloomvito -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          test "$cert" = 7be45a6905adf630fd70b60a30a889147c45bdaac61a711e9442ed8cc86bca0f
+          godot --headless --editor --quit
+          timeout 60 godot --headless --script verify.gd | tee "$RUNNER_TEMP/verify-release.log"
+          test "$(grep -cE '^[0-9]+ \|' "$RUNNER_TEMP/verify-release.log")" = 48
+          mkdir -p "$RUNNER_TEMP/store"
+          apk="$RUNNER_TEMP/store/Bloomvito-0.5.0-release.apk"
+          godot --headless --export-release Android "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/store/signature.txt"
+          grep -Fi "7be45a6905adf630fd70b60a30a889147c45bdaac61a711e9442ed8cc86bca0f" "$RUNNER_TEMP/store/signature.txt"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/store/badging.txt"
+          grep -F "package: name='com.mhmmad.bloomvito' versionCode='6' versionName='0.5.0'" "$RUNNER_TEMP/store/badging.txt"
+          grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/store/badging.txt"
+          if grep -q application-debuggable "$RUNNER_TEMP/store/badging.txt"; then
+            echo "::error::APK is debuggable"; exit 1
+          fi
+          for abi in arm64-v8a x86_64; do
+            unzip -l "$apk" "lib/$abi/libgodot_android.so" | grep libgodot_android.so
+          done
+          cd "$RUNNER_TEMP/store"
+          sha256sum Bloomvito-0.5.0-release.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bloomvito-0.5.0-release
+          path: ${{ runner.temp }}/store/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish verified signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.5.0
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release already exists; refusing to overwrite."; exit 1
+          fi
+          cd "$RUNNER_TEMP/store"
+          gh release create "$tag" Bloomvito-0.5.0-release.apk SHA256SUMS.txt signature.txt --target "$GITHUB_SHA" --title "Bloomvito 0.5.0" --notes "Signed Android release for initial store submission. No advertisements or network permission. All 48 reference solutions verified by CI. Test on real devices before store submission."
