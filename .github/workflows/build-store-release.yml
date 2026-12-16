@@ -1,4 +1,4 @@
-name: Build signed Huawei AppGallery APK
+name: Build signed Huawei AppGallery APK with Ads
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Check signing configuration
         env:
@@ -57,7 +57,7 @@ jobs:
           set +o pipefail
           yes | "$manager" --sdk_root="$sdk" --licenses > "$RUNNER_TEMP/android-licenses.log"
           set -o pipefail
-          "$manager" --sdk_root="$sdk" --install "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+          "$manager" --sdk_root="$sdk" --install "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;35.0.0" "build-tools;35.0.1"
           test -x "$sdk/build-tools/35.0.0/apksigner"
           test -x "$sdk/build-tools/35.0.0/zipalign"
       - name: Install verified Godot 4.7.2
@@ -76,7 +76,7 @@ jobs:
           install -m755 Godot_v4.7.2-stable_linux.x86_64 "$HOME/.local/bin/godot"
           unzip -q Godot_v4.7.2-stable_export_templates.tpz
           mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
-          cp templates/android_{debug,release}.apk "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          cp templates/android_{debug,release}.apk templates/android_source.zip "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/godot" --version
       - name: Configure Android SDK and Java paths
@@ -101,6 +101,8 @@ jobs:
               s += "\n"+k+" = "+json.dumps(v)+"\n"
           p.write_text(s)
           PY
+      - name: Prepare Android native ads build template
+        run: python3 native_ads/prepare_android.py
       - name: Verify and export signed non-debug APK
         shell: bash
         env:
@@ -130,15 +132,25 @@ jobs:
           timeout 60 godot --headless --script verify.gd | tee "$RUNNER_TEMP/verify-release.log"
           test "$(grep -cE '^[0-9]+ \|' "$RUNNER_TEMP/verify-release.log")" = 48
           mkdir -p "$RUNNER_TEMP/store"
-          apk="$RUNNER_TEMP/store/Bloomvito-0.5.0-release.apk"
+          apk="$RUNNER_TEMP/store/Bloomvito-0.6.0-release.apk"
           godot --headless --export-release Android "$apk"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/store/signature.txt"
           grep -Fix "Signer #1 certificate SHA-256 digest: 7be45a6905adf630fd70b60a30a889147c45bdaac61a711e9442ed8cc86bca0f" "$RUNNER_TEMP/store/signature.txt"
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/store/badging.txt"
-          grep -F "package: name='com.mhmmad.bloomvito' versionCode='6' versionName='0.5.0'" "$RUNNER_TEMP/store/badging.txt"
+          grep -F "package: name='com.mhmmad.bloomvito' versionCode='7' versionName='0.6.0'" "$RUNNER_TEMP/store/badging.txt"
           grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/store/badging.txt"
+          grep -F "android.permission.INTERNET" "$RUNNER_TEMP/store/badging.txt"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/manifest.txt"
+          grep -F "org.godotengine.plugin.v2.BloomvitoAds" "$RUNNER_TEMP/manifest.txt"
+          python3 - "$apk" <<'PY'
+          import zipfile, sys, re
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              dex=b"".join(z.read(n) for n in z.namelist() if re.fullmatch(r"classes\d*\.dex",n))
+              for marker in (b"d0f85c8njj", b"d8mxuxcew0", b"Lcom/godot/game/BloomvitoAds;", b"Lcom/huawei/hms/ads/banner/BannerView;"):
+                  assert marker in dex, marker
+          PY
           if grep -q application-debuggable "$RUNNER_TEMP/store/badging.txt"; then
             echo "::error::APK is debuggable"; exit 1
           fi
@@ -146,10 +158,10 @@ jobs:
             unzip -l "$apk" "lib/$abi/libgodot_android.so" | grep libgodot_android.so
           done
           cd "$RUNNER_TEMP/store"
-          sha256sum Bloomvito-0.5.0-release.apk > SHA256SUMS.txt
+          sha256sum Bloomvito-0.6.0-release.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Bloomvito-0.5.0-release
+          name: Bloomvito-0.6.0-release
           path: ${{ runner.temp }}/store/
           if-no-files-found: error
           retention-days: 30
@@ -160,9 +172,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag=v0.5.0
+          tag=v0.6.0
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release already exists; refusing to overwrite."; exit 1
           fi
           cd "$RUNNER_TEMP/store"
-          gh release create "$tag" Bloomvito-0.5.0-release.apk SHA256SUMS.txt signature.txt --target "$GITHUB_SHA" --title "Bloomvito 0.5.0" --notes "Signed Android release for initial store submission. No advertisements or network permission. All 48 reference solutions verified by CI. Test on real devices before store submission."
+          gh release create "$tag" Bloomvito-0.6.0-release.apk SHA256SUMS.txt signature.txt --target "$GITHUB_SHA" --title "Bloomvito 0.6.0" --notes "Signed Android release for initial store submission. Huawei Petal Ads integrated: gameplay bottom banner and capped interstitial at completed levels. All 48 reference solutions verified by CI. Test real-device ad layout, consent compliance, and ad serving before store submission."
