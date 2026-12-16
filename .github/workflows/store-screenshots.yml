@@ -1,0 +1,163 @@
+name: Capture real English AppGallery screenshots
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/store-screenshots.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bloomvito-store-media
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a47655548884352a7707b9a596e7853abb38a47
+          persist-credentials: false
+      - name: Install rendering dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri libgl1 python3-pil fonts-dejavu-core
+      - name: Install exact Godot version
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/bin"
+          cd "$RUNNER_TEMP/godot"
+          file=Godot_v4.7.2-stable_linux.x86_64.zip
+          curl -fsSL --retry 3 "$base/SHA512-SUMS.txt" -o SHA512-SUMS.txt
+          curl -fsSL --retry 3 "$base/$file" -o "$file"
+          grep -F "$file" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$file"
+          install -m755 Godot_v4.7.2-stable_linux.x86_64 "$HOME/.local/bin/godot"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Capture five unchanged game frames
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/store-media"
+          export CAPTURE_DIR="$RUNNER_TEMP/raw"
+          cat > capture_store.gd <<'GD'
+          extends SceneTree
+
+          func _initialize():
+              run.call_deferred()
+
+          func capture(label_text: String):
+              await create_timer(0.65).timeout
+              await process_frame
+              await RenderingServer.frame_post_draw
+              var shot = root.get_texture().get_image()
+              assert(shot.get_width() >= 1280)
+              assert(shot.get_height() >= 720)
+              var path = OS.get_environment("CAPTURE_DIR").path_join(label_text + ".png")
+              assert(shot.save_png(path) == OK)
+              print("CAPTURE ", label_text, " ", shot.get_size())
+
+          func run():
+              var game = load("res://main.gd").new()
+              root.add_child(game)
+              game.save_path = "user://store_capture.cfg"
+              game.prefs = [0,0,0,0,0]
+              game.quality()
+              game.home()
+              await capture("01-home")
+              game.start(9)
+              await capture("02-connect")
+              game.start(47)
+              for n in game.net.solution:
+                  game.tap(n)
+              await capture("03-challenge")
+              game.choose(0)
+              await capture("04-gardens")
+              game.shop()
+              await capture("05-petals")
+              quit()
+          GD
+          godot --headless --editor --quit
+          timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" godot --resolution 1920x1080 --position 0,0 --audio-driver Dummy --language en -s capture_store.gd
+          test "$(find "$CAPTURE_DIR" -name '*.png' | wc -l)" = 5
+      - name: Add premium English marketing borders without changing game content
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
+          from pathlib import Path
+          import os, math, zipfile
+          base = Path(os.environ['RUNNER_TEMP'])
+          raw = base/'raw'
+          out = base/'store-media'
+          W,H=1920,1080
+          fonts='/usr/share/fonts/truetype/dejavu/'
+          def font(sz,bold=True):
+              return ImageFont.truetype(fonts+('DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'),sz)
+          content=[
+            ('01-home','Relax. Connect. Bloom.','A peaceful 3D water puzzle adventure'),
+            ('02-connect','Connect the Waterways','Rotate channels and guide water to every flower'),
+            ('03-challenge','Challenge Your Logic','Plan your moves with branching paths and valves'),
+            ('04-gardens','Explore 48 Puzzles','Discover six gardens at your own pace'),
+            ('05-petals','Make Your Garden Yours','Earn stars and unlock six flower colours'),
+          ]
+          icon=Image.open('lotus.png').convert('RGB').resize((72,72),Image.Resampling.LANCZOS)
+          logo_mask=Image.new('L',(72,72))
+          ImageDraw.Draw(logo_mask).rounded_rectangle((0,0,71,71),radius=16,fill=255)
+          for idx,(stem,headline,subtitle) in enumerate(content,1):
+              shot=Image.open(raw/(stem+'.png')).convert('RGB')
+              assert shot.width >= 1280 and shot.height >= 720
+              bg=Image.new('RGB',(W,H))
+              pix=bg.load()
+              for y in range(H):
+                  for x in range(W):
+                      f=max(0,1-math.hypot((x-W*.46)/(W*.78),(y-H*.20)/(H*.9)))
+                      pix[x,y]=(int(6+9*f),int(15+38*f),int(37+52*f))
+              d=ImageDraw.Draw(bg)
+              d.rounded_rectangle((48,26,120,98),16,fill='#132d50')
+              bg.paste(icon,(48,26),logo_mask)
+              d.text((139,30),'BLOOMVITO',font=font(25),fill='#e9f7ff')
+              d.text((140,63),'WATER PUZZLE 3D',font=font(16,False),fill='#9bd9e9')
+              d.text((W-50,40),f'{idx:02d} / 05',font=font(24),fill='#e1c17d',anchor='ra')
+              d.text((W/2,20),headline,font=font(54),fill='#ffdf98',anchor='mt')
+              d.text((W/2,86),subtitle,font=font(27,False),fill='#e3f5fd',anchor='mt')
+              fit=ImageOps.contain(shot,(1632,918),Image.Resampling.LANCZOS)
+              x=(W-fit.width)//2; y=146+(918-fit.height)//2
+              shadow=Image.new('RGBA',(W,H))
+              sd=ImageDraw.Draw(shadow)
+              sd.rounded_rectangle((x-12,y-12,x+fit.width+12,y+fit.height+12),radius=21,fill=(0,0,0,200))
+              bg=Image.alpha_composite(bg.convert('RGBA'),shadow.filter(ImageFilter.GaussianBlur(12))).convert('RGB')
+              d=ImageDraw.Draw(bg)
+              d.rounded_rectangle((x-5,y-5,x+fit.width+4,y+fit.height+4),radius=9,fill='#c8a963')
+              bg.paste(fit,(x,y))
+              p=out/(f'Bloomvito-EN-{idx:02d}.png')
+              bg.save(p,optimize=True)
+              assert Image.open(p).size==(1920,1080)
+              print(p.name,p.stat().st_size)
+          with zipfile.ZipFile(out/'Bloomvito-EN-Screenshots.zip','w',compression=zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(out.glob('*.png')):z.write(p,p.name)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bloomvito-EN-AppGallery
+          path: ${{ runner.temp }}/store-media/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bloomvito-raw-game-captures
+          path: ${{ runner.temp }}/raw/
+          if-no-files-found: error
+      - name: Attach five store images and ZIP to existing signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view v0.5.0 >/dev/null
+          gh release upload v0.5.0 "$RUNNER_TEMP"/store-media/*.png "$RUNNER_TEMP/store-media/Bloomvito-EN-Screenshots.zip"
