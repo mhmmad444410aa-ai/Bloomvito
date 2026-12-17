@@ -1,0 +1,65 @@
+name: Capture actual Android APK v0.6.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/capture-android-v061.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Download original signed release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/captures"
+          gh release download v0.6.1 --pattern 'Bloomvito-0.6.1-release.apk' --dir "$RUNNER_TEMP/apk"
+          gh release download v0.6.1 --pattern 'SHA256SUMS.txt' --dir "$RUNNER_TEMP/apk"
+          cd "$RUNNER_TEMP/apk"
+          sha256sum -c SHA256SUMS.txt
+      - name: Enable emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -e
+            adb shell wm size 1080x1920
+            adb shell wm density 320
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb install "$RUNNER_TEMP/apk/Bloomvito-0.6.1-release.apk"
+            adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.mhmmad.bloomvito
+            sleep 20
+            adb shell pidof com.mhmmad.bloomvito
+            adb exec-out screencap -p > "$RUNNER_TEMP/captures/01-home.png"
+            adb shell input tap 960 706
+            sleep 15
+            adb shell pidof com.mhmmad.bloomvito
+            adb exec-out screencap -p > "$RUNNER_TEMP/captures/02-gameplay.png"
+            adb shell input tap 1610 150
+            sleep 5
+            adb exec-out screencap -p > "$RUNNER_TEMP/captures/03-pause.png"
+            adb logcat -d -s Godot BloomvitoAds AndroidRuntime > "$RUNNER_TEMP/captures/logcat.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bloomvito-0.6.1-Android-offline-captures
+          path: ${{ runner.temp }}/captures/
+          if-no-files-found: error
